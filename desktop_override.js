@@ -1,10 +1,10 @@
-// Version: 2026.11.26-Desktop
+// Version: 2026.12.09-Desktop-v5
 // 适用客户端: macOS / Windows 版 Clash Mi、Clash Verge Rev、FlClash Desktop (Mihomo 内核)
-// 特点: 零 DNS 泄露隔离、桌面高吞吐 system/mixed 栈、放行 AirDrop/局域网共享与开发服务
 
 function main(config) {
   return buildBaseConfig(config, {
     tunStack: "mixed",
+    testInterval: 300,
     extraFakeIpFilter: [
       "*.localdomain",
       "*.example",
@@ -20,42 +20,13 @@ function main(config) {
     ],
     extraTunConfig: {
       "strict-route": true
-    }
-  });
-}
-
-// 1. 节点地区自动分组与空节点容错保护
-const regionConfig = [
-  { name: "🇭🇰 香港节点", regex: /港|HK|Hong Kong|HongKong/i },
-  { name: "🇹🇼 台湾节点", regex: /台|TW|Taiwan|Taipei/i },
-  { name: "🇯🇵 日本节点", regex: /日|JP|Japan|Tokyo|Osaka/i },
-  { name: "🇸🇬 新加坡节点", regex: /新|狮城|SG|Singapore/i },
-  { name: "🇰🇷 韩国节点", regex: /韩|KR|Korea|Seoul/i },
-  { name: "🇺🇸 美国节点", regex: /美|US|United States|America|Los Angeles|San Jose|Seattle/i },
-  { name: "🇨🇦 加拿大节点", regex: /加|CA|Canada|Toronto|Vancouver/i },
-  { name: "🇬🇧 英国节点", regex: /英|UK|United Kingdom|Britain|London/i }
-];
-
-const ruleProviders = {
-  reject_youtube: {
-    type: "http",
-    behavior: "domain",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/reject.txt",
-    path: "./ruleset/reject.yaml",
-    interval: 86400
-  },
+    },
+    ruleProviders: {
   private: {
     type: "http",
     behavior: "domain",
     url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/private.txt",
     path: "./ruleset/private.yaml",
-    interval: 86400
-  },
-  cncidr: {
-    type: "http",
-    behavior: "ipcidr",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/cncidr.txt",
-    path: "./ruleset/cncidr.yaml",
     interval: 86400
   },
   direct: {
@@ -79,81 +50,186 @@ const ruleProviders = {
     path: "./ruleset/telegramcidr.yaml",
     interval: 86400
   }
-};
+},
+    rules: [
+  "RULE-SET,private,DIRECT",
+  "GEOIP,PRIVATE,DIRECT,no-resolve",
+  "AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP),(DST-PORT,443)),REJECT",
+  "DOMAIN-SUFFIX,doubleclick.net,REJECT",
+  "DOMAIN-SUFFIX,googleadservices.com,REJECT",
+  "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
+  "GEOSITE,openai,🤖 AI 服务",
+  "GEOSITE,anthropic,🤖 AI 服务",
+  "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
+  "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
+  "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
+  "GEOSITE,tiktok,🎵 TikTok",
+  "GEOSITE,youtube,🎬 国外媒体",
+  "GEOSITE,netflix,🎬 国外媒体",
+  "GEOSITE,spotify,🎬 国外媒体",
+  "GEOSITE,google,🔍 谷歌服务",
+  "GEOSITE,github,🚀 节点选择",
+  "GEOSITE,telegram,🚀 节点选择",
+  "RULE-SET,telegramcidr,🚀 节点选择,no-resolve",
+  "GEOSITE,apple,🍎 苹果服务",
+  "GEOSITE,microsoft,🪟 微软服务",
+  "GEOSITE,steam,DIRECT",
+  "RULE-SET,direct,DIRECT",
+  "GEOSITE,cn,DIRECT",
+  "GEOIP,CN,DIRECT,no-resolve",
+  "RULE-SET,proxy,🚀 节点选择",
+  "MATCH,🐟 漏网之鱼"
+]
+  });
+}
+
+// 1. 过滤机场公告与流量伪节点（保留 3x 高倍率真实节点）
+const invalidRegex = /(群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|到期|下次|重置|剩余流量|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|无法|说明|特别|教程|关注|更新|作者|加入|超时|失联|\b(USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Traffic)\b|\d{4}-\d{2}-\d{2})/i;
+
+// 2. 精确地区正则匹配与图标配置（去除易误伤单字，英文缩写严格加 \b 单词边界）
+const qureBase = "https://ghfast.top/https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/";
+const perfectIconBase = "https://ghfast.top/https://raw.githubusercontent.com/n0de-sudo/Perfect-Rules/main/Clash/icons/";
+
+const regionConfig = [
+  { name: "🇭🇰 香港节点", regex: /香港|🇭🇰|\b(HK|HKG|Hong\s*Kong|HongKong)\b/i, icon: qureBase + "Hong_Kong.png" },
+  { name: "🇹🇼 台湾节点", regex: /台湾|台灣|台北|🇹🇼|\b(TW|TWN|TPE|Taiwan|Taipei)\b/i, icon: qureBase + "Taiwan.png" },
+  { name: "🇯🇵 日本节点", regex: /日本|东京|大阪|🇯🇵|\b(JP|JPN|NRT|HND|KIX|Japan|Tokyo|Osaka)\b/i, icon: qureBase + "Japan.png" },
+  { name: "🇸🇬 新加坡节点", regex: /新加坡|狮城|🇸🇬|\b(SG|SGP|SIN|Singapore)\b/i, icon: qureBase + "Singapore.png" },
+  { name: "🇰🇷 韩国节点", regex: /韩国|首尔|🇰🇷|\b(KR|KOR|Korea|Seoul)\b/i, icon: qureBase + "Korea.png" },
+  { name: "🇺🇸 美国节点", regex: /美国|洛杉矶|圣何塞|西雅图|硅谷|🇺🇸|\b(US|USA|United\s*States|America|Los\s*Angeles|San\s*Jose|Seattle)\b/i, icon: qureBase + "United_States.png" },
+  { name: "🇨🇦 加拿大节点", regex: /加拿大|多伦多|温哥华|🇨🇦|\b(CA|CAN|Canada|Toronto|Vancouver)\b/i, icon: qureBase + "Canada.png" },
+  { name: "🇬🇧 英国节点", regex: /英国|伦敦|🇬🇧|\b(UK|GB|GBR|United\s*Kingdom|Britain|London)\b/i, icon: qureBase + "United_Kingdom.png" }
+];
 
 function buildBaseConfig(config, platformOptions) {
-  const proxies = config.proxies || [];
-  const allProxyNames = proxies.map(p => p.name);
+  const rawProxies = Array.isArray(config.proxies) ? config.proxies : [];
+  const allProxyNames = rawProxies
+    .filter(p => p && p.name && !invalidRegex.test(p.name))
+    .map(p => p.name);
+
   if (allProxyNames.length === 0) return config;
 
   const matchedSet = new Set();
   const regionGroups = [];
   const availableRegionNames = [];
 
+  // 纯动态生成：仅当该地区真实节点数 > 0 时才创建分组，绝不生成空分组
   for (const reg of regionConfig) {
     const matched = allProxyNames.filter(name => reg.regex.test(name));
-    matched.forEach(n => matchedSet.add(n));
-    const groupProxies = matched.length > 0 ? matched : ["DIRECT"];
     if (matched.length > 0) {
+      matched.forEach(n => matchedSet.add(n));
       availableRegionNames.push(reg.name);
+      regionGroups.push({
+        name: reg.name,
+        type: "url-test",
+        url: "https://www.gstatic.com/generate_204",
+        interval: platformOptions.testInterval,
+        tolerance: 50,
+        lazy: true,
+        proxies: matched,
+        icon: reg.icon
+      });
     }
-    regionGroups.push({
-      name: reg.name,
-      type: "url-test",
-      url: "https://www.gstatic.com/generate_204",
-      interval: 300,
-      tolerance: 50,
-      proxies: groupProxies
-    });
   }
 
   const otherProxies = allProxyNames.filter(name => !matchedSet.has(name));
   if (otherProxies.length > 0) {
     availableRegionNames.push("🌐 其他地区");
+    regionGroups.push({
+      name: "🌐 其他地区",
+      type: "select",
+      proxies: otherProxies,
+      icon: qureBase + "Global.png"
+    });
   }
-  regionGroups.push({
-    name: "🌐 其他地区",
-    type: "select",
-    proxies: otherProxies.length > 0 ? otherProxies : ["DIRECT"]
-  });
 
+  // 精简核心策略组（含客户要求的 TikTok 与 Microsoft 分组，并补全彩色图标）
   const mainSelectorOptions = [
     "♻️ 自动选择",
+    "🎯 手动选择",
     ...availableRegionNames,
-    "DIRECT",
-    ...allProxyNames
+    "DIRECT"
   ];
 
   const serviceSelectorOptions = [
     "🚀 节点选择",
+    "🎯 手动选择",
     ...availableRegionNames,
     "♻️ 自动选择",
     "DIRECT"
   ];
 
-  const aiSelectorOptions = [
+  const nonHkSelectorOptions = [
     ...availableRegionNames.filter(n => !n.includes("香港")),
-    "🚀 节点选择",
-    ...allProxyNames.filter(n => !/港|HK|Hong Kong/i.test(n))
+    "🎯 手动选择",
+    "🚀 节点选择"
   ];
-  if (aiSelectorOptions.length === 0) aiSelectorOptions.push("🚀 节点选择");
 
   const serviceGroups = [
-    { name: "🚀 节点选择", type: "select", proxies: mainSelectorOptions },
-    { name: "♻️ 自动选择", type: "url-test", url: "https://www.gstatic.com/generate_204", interval: 300, tolerance: 50, proxies: allProxyNames },
-    { name: "🤖 AI 服务", type: "select", proxies: aiSelectorOptions },
-    { name: "📹 YouTube", type: "select", proxies: serviceSelectorOptions },
-    { name: "🔍 Google", type: "select", proxies: serviceSelectorOptions },
-    { name: "🐙 GitHub", type: "select", proxies: serviceSelectorOptions },
-    { name: "🎬 Netflix", type: "select", proxies: serviceSelectorOptions },
-    { name: "🎵 Spotify", type: "select", proxies: serviceSelectorOptions },
-    { name: "🎮 Steam", type: "select", proxies: ["DIRECT", ...serviceSelectorOptions] },
-    { name: "📲 Telegram", type: "select", proxies: serviceSelectorOptions },
-    { name: "🎵 TikTok", type: "select", proxies: aiSelectorOptions },
-    { name: "🍎 Apple", type: "select", proxies: ["DIRECT", ...serviceSelectorOptions] },
-    { name: "🪟 Microsoft", type: "select", proxies: ["DIRECT", ...serviceSelectorOptions] },
-    { name: "⚡ 测速工具", type: "select", proxies: ["DIRECT", ...serviceSelectorOptions] },
-    { name: "🐟 漏网之鱼", type: "select", proxies: ["🚀 节点选择", "DIRECT"] }
+    {
+      name: "🚀 节点选择",
+      type: "select",
+      proxies: mainSelectorOptions,
+      icon: qureBase + "Proxy.png"
+    },
+    {
+      name: "♻️ 自动选择",
+      type: "url-test",
+      url: "https://www.gstatic.com/generate_204",
+      interval: platformOptions.testInterval,
+      tolerance: 50,
+      lazy: true,
+      proxies: allProxyNames,
+      icon: qureBase + "Auto.png"
+    },
+    {
+      name: "🎯 手动选择",
+      type: "select",
+      proxies: allProxyNames,
+      icon: qureBase + "Direct.png"
+    },
+    {
+      name: "🤖 AI 服务",
+      type: "select",
+      proxies: nonHkSelectorOptions,
+      icon: qureBase + "ChatGPT.png"
+    },
+    {
+      name: "🎵 TikTok",
+      type: "select",
+      proxies: nonHkSelectorOptions,
+      icon: qureBase + "TikTok.png"
+    },
+    {
+      name: "🎬 国外媒体",
+      type: "select",
+      proxies: serviceSelectorOptions,
+      icon: perfectIconBase + "YouTube.png"
+    },
+    {
+      name: "🔍 谷歌服务",
+      type: "select",
+      proxies: serviceSelectorOptions,
+      icon: perfectIconBase + "Google.png"
+    },
+    {
+      name: "🍎 苹果服务",
+      type: "select",
+      proxies: ["DIRECT", ...serviceSelectorOptions],
+      icon: perfectIconBase + "Apple.png"
+    },
+    {
+      name: "🪟 微软服务",
+      type: "select",
+      proxies: ["DIRECT", ...serviceSelectorOptions],
+      icon: qureBase + "Microsoft.png"
+    },
+    {
+      name: "🐟 漏网之鱼",
+      type: "select",
+      proxies: ["🚀 节点选择", "DIRECT"],
+      icon: qureBase + "Final.png"
+    }
   ];
 
   config["proxy-groups"] = [
@@ -161,7 +237,7 @@ function buildBaseConfig(config, platformOptions) {
     ...regionGroups
   ];
 
-  // 四段式防 DNS 泄露配置 (关闭易泄露的 fallback，依赖 nameserver-policy + respect-rules 严格隔离)
+  // 四段式零 DNS 泄露隔离
   config["dns"] = {
     "enable": true,
     "listen": "0.0.0.0:1053",
@@ -229,47 +305,8 @@ function buildBaseConfig(config, platformOptions) {
     }
   };
 
-  config["rule-providers"] = ruleProviders;
-
-  // 克制型分流规则：仅保留 YouTube 广告及 QUIC/UDP 443 屏蔽，避免误伤微信/抖音/京东
-  config["rules"] = [
-    // 局域网与私有地址直连
-    "RULE-SET,private,DIRECT",
-    "GEOIP,PRIVATE,DIRECT,no-resolve",
-
-    // 仅保留 YouTube 去广告与屏蔽 QUIC 强制走 TCP 提升去广告效果
-    "AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP),(DST-PORT,443)),REJECT",
-    "DOMAIN-SUFFIX,doubleclick.net,REJECT",
-    "DOMAIN-SUFFIX,googleadservices.com,REJECT",
-    "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
-
-    // 常用服务精准分流
-    "GEOSITE,openai,🤖 AI 服务",
-    "GEOSITE,anthropic,🤖 AI 服务",
-    "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
-
-    "GEOSITE,youtube,📹 YouTube",
-    "GEOSITE,github,🐙 GitHub",
-    "GEOSITE,google,🔍 Google",
-    "GEOSITE,netflix,🎬 Netflix",
-    "GEOSITE,spotify,🎵 Spotify",
-    "GEOSITE,steam,🎮 Steam",
-    "GEOSITE,telegram,📲 Telegram",
-    "RULE-SET,telegramcidr,📲 Telegram,no-resolve",
-    "GEOSITE,tiktok,🎵 TikTok",
-    "GEOSITE,apple,🍎 Apple",
-    "GEOSITE,microsoft,🪟 Microsoft",
-    "GEOSITE,speedtest,⚡ 测速工具",
-
-    // 国内直连与海外代理兜底
-    "RULE-SET,direct,DIRECT",
-    "GEOSITE,cn,DIRECT",
-    "GEOIP,CN,DIRECT,no-resolve",
-    "RULE-SET,proxy,🚀 节点选择",
-    "MATCH,🐟 漏网之鱼"
-  ];
+  config["rule-providers"] = platformOptions.ruleProviders;
+  config["rules"] = platformOptions.rules;
 
   return config;
 }
