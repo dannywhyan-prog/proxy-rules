@@ -1,10 +1,13 @@
-// Version: 2026.12.09-Desktop-v5
-// 适用客户端: macOS / Windows 版 Clash Mi、Clash Verge Rev、FlClash Desktop (Mihomo 内核)
+
+// Version: 2026.12.10-Desktop-v5.1-Stable
+// 适用客户端: macOS / Windows 版 Clash Mi、Clash Verge Rev、FlClash Desktop（Mihomo 内核）
+// 设计目标: 桌面通用版；稳定优先；保留桌面常用服务例外；流媒体保留 QUIC。
+// 注意: 本脚本会覆盖订阅中的 proxy-groups / rules / rule-providers / dns / tun / sniffer。
 
 function main(config) {
   return buildBaseConfig(config, {
     tunStack: "mixed",
-    testInterval: 300,
+    testInterval: 600,
     extraFakeIpFilter: [
       "*.localdomain",
       "*.example",
@@ -19,74 +22,105 @@ function main(config) {
       "*.ts.net"
     ],
     extraTunConfig: {
+      // 桌面端默认严格接管路由。
+      // 若公司 VPN、虚拟机或局域网访问异常，可改为 false。
       "strict-route": true
     },
     ruleProviders: {
-  private: {
-    type: "http",
-    behavior: "domain",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/private.txt",
-    path: "./ruleset/private.yaml",
-    interval: 86400
-  },
-  direct: {
-    type: "http",
-    behavior: "domain",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/direct.txt",
-    path: "./ruleset/direct.yaml",
-    interval: 86400
-  },
-  proxy: {
-    type: "http",
-    behavior: "domain",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/proxy.txt",
-    path: "./ruleset/proxy.yaml",
-    interval: 86400
-  },
-  telegramcidr: {
-    type: "http",
-    behavior: "ipcidr",
-    url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/telegramcidr.txt",
-    path: "./ruleset/telegramcidr.yaml",
-    interval: 86400
-  }
-},
+      private: {
+        type: "http",
+        behavior: "domain",
+        format: "text",
+        url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/private.txt",
+        path: "./ruleset/private.txt",
+        interval: 86400
+      },
+      direct: {
+        type: "http",
+        behavior: "domain",
+        format: "text",
+        url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/direct.txt",
+        path: "./ruleset/direct.txt",
+        interval: 86400
+      },
+      proxy: {
+        type: "http",
+        behavior: "domain",
+        format: "text",
+        url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/proxy.txt",
+        path: "./ruleset/proxy.txt",
+        interval: 86400
+      },
+      telegramcidr: {
+        type: "http",
+        behavior: "ipcidr",
+        format: "text",
+        url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/telegramcidr.txt",
+        path: "./ruleset/telegramcidr.txt",
+        interval: 86400
+      }
+    },
     rules: [
-  "RULE-SET,private,DIRECT",
-  "GEOIP,PRIVATE,DIRECT,no-resolve",
-  "AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP),(DST-PORT,443)),REJECT",
-  "DOMAIN-SUFFIX,doubleclick.net,REJECT",
-  "DOMAIN-SUFFIX,googleadservices.com,REJECT",
-  "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
-  "GEOSITE,openai,🤖 AI 服务",
-  "GEOSITE,anthropic,🤖 AI 服务",
-  "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
-  "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
-  "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
-  "GEOSITE,tiktok,🎵 TikTok",
-  "GEOSITE,youtube,🎬 国外媒体",
-  "GEOSITE,netflix,🎬 国外媒体",
-  "GEOSITE,spotify,🎬 国外媒体",
-  "GEOSITE,google,🔍 谷歌服务",
-  "GEOSITE,github,🚀 节点选择",
-  "GEOSITE,telegram,🚀 节点选择",
-  "RULE-SET,telegramcidr,🚀 节点选择,no-resolve",
-  "GEOSITE,apple,🍎 苹果服务",
-  "GEOSITE,microsoft,🪟 微软服务",
-  "GEOSITE,steam,DIRECT",
-  "RULE-SET,direct,DIRECT",
-  "GEOSITE,cn,DIRECT",
-  "GEOIP,CN,DIRECT,no-resolve",
-  "RULE-SET,proxy,🚀 节点选择",
-  "MATCH,🐟 漏网之鱼"
-]
+      // 1. 本地与私有网络
+      "RULE-SET,private,DIRECT",
+      "GEOIP,PRIVATE,DIRECT,no-resolve",
+
+      // 2. YouTube 广告与统计域名；不屏蔽 UDP/443，保留 QUIC
+      "DOMAIN,s.youtube.com,REJECT",
+      "DOMAIN,video-stats.l.google.com,REJECT",
+      "DOMAIN-SUFFIX,doubleclick.net,REJECT",
+      "DOMAIN-SUFFIX,googleadservices.com,REJECT",
+      "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
+
+      // 3. Gemini 专属规则，放在 Google 通用规则之前
+      "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,makersuite.google.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,ai.google.dev,🤖 AI 服务",
+      "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
+
+      // 4. AI 服务
+      "GEOSITE,openai,🤖 AI 服务",
+      "GEOSITE,anthropic,🤖 AI 服务",
+      "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
+      "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
+
+      // TikTok 与国外媒体
+      "GEOSITE,tiktok,🎵 TikTok",
+      "GEOSITE,youtube,🎬 国外媒体",
+      "DOMAIN,youtubei.googleapis.com,🎬 国外媒体",
+      "GEOSITE,netflix,🎬 国外媒体",
+      "GEOSITE,spotify,🎬 国外媒体",
+
+      // Google / GitHub / Telegram
+      "GEOSITE,google,🔍 谷歌服务",
+      "DOMAIN-SUFFIX,googlevideo.com,🎬 国外媒体",
+      "GEOSITE,github,🚀 节点选择",
+      "GEOSITE,telegram,🚀 节点选择",
+      "RULE-SET,telegramcidr,🚀 节点选择,no-resolve",
+
+      // Apple / Microsoft / Steam
+      "GEOSITE,apple,🍎 苹果服务",
+      "GEOSITE,microsoft,🪟 微软服务",
+      "GEOSITE,steam,DIRECT",
+
+      // 5. 国内直连与海外代理兜底
+      "RULE-SET,direct,DIRECT",
+      "GEOSITE,cn,DIRECT",
+      "GEOIP,CN,DIRECT,no-resolve",
+      "RULE-SET,proxy,🚀 节点选择",
+      "MATCH,🐟 漏网之鱼"
+    ]
   });
 }
 
-// 1. 过滤机场公告与流量伪节点（保留 3x 高倍率真实节点）
+// ================================================================
+// 节点过滤与地区配置
+// ================================================================
+
+// 过滤机场公告与流量信息伪节点；保留真实节点，包括倍率节点。
 const invalidRegex = /(群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|到期|下次|重置|剩余流量|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|无法|说明|特别|教程|关注|更新|作者|加入|超时|失联|\b(USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Traffic)\b|\d{4}-\d{2}-\d{2})/i;
 
-// 2. 精确地区正则匹配与图标配置（去除易误伤单字，英文缩写严格加 \b 单词边界）
 const qureBase = "https://ghfast.top/https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/";
 const perfectIconBase = "https://ghfast.top/https://raw.githubusercontent.com/n0de-sudo/Perfect-Rules/main/Clash/icons/";
 
@@ -97,34 +131,49 @@ const regionConfig = [
   { name: "🇸🇬 新加坡节点", regex: /新加坡|狮城|🇸🇬|\b(SG|SGP|SIN|Singapore)\b/i, icon: qureBase + "Singapore.png" },
   { name: "🇰🇷 韩国节点", regex: /韩国|首尔|🇰🇷|\b(KR|KOR|Korea|Seoul)\b/i, icon: qureBase + "Korea.png" },
   { name: "🇺🇸 美国节点", regex: /美国|洛杉矶|圣何塞|西雅图|硅谷|🇺🇸|\b(US|USA|United\s*States|America|Los\s*Angeles|San\s*Jose|Seattle)\b/i, icon: qureBase + "United_States.png" },
-  { name: "🇨🇦 加拿大节点", regex: /加拿大|多伦多|温哥华|🇨🇦|\b(CA|CAN|Canada|Toronto|Vancouver)\b/i, icon: qureBase + "Canada.png" },
+  { name: "🇨🇦 加拿大节点", regex: /加拿大|多伦多|温哥华|蒙特利尔|🇨🇦|\b(CA|CAN|Canada|Toronto|Vancouver|Montreal|YVR|YYZ)\b/i, icon: qureBase + "Canada.png" },
   { name: "🇬🇧 英国节点", regex: /英国|伦敦|🇬🇧|\b(UK|GB|GBR|United\s*Kingdom|Britain|London)\b/i, icon: qureBase + "United_Kingdom.png" }
 ];
 
 function buildBaseConfig(config, platformOptions) {
+  // 1. 节点预检查
   const rawProxies = Array.isArray(config.proxies) ? config.proxies : [];
-  const allProxyNames = rawProxies
-    .filter(p => p && p.name && !invalidRegex.test(p.name))
-    .map(p => p.name);
 
+  const allProxyNames = [...new Set(rawProxies
+    .filter(p => p && typeof p.name === "string")
+    .map(p => p.name.trim())
+    .filter(name =>
+      name &&
+      name !== "DIRECT" &&
+      name !== "REJECT" &&
+      !invalidRegex.test(name)
+    )
+  )];
+
+  // 无有效节点时返回原配置，避免生成空策略组。
   if (allProxyNames.length === 0) return config;
 
+  // 2. 动态地区分组
   const matchedSet = new Set();
   const regionGroups = [];
   const availableRegionNames = [];
 
-  // 纯动态生成：仅当该地区真实节点数 > 0 时才创建分组，绝不生成空分组
   for (const reg of regionConfig) {
     const matched = allProxyNames.filter(name => reg.regex.test(name));
+
     if (matched.length > 0) {
-      matched.forEach(n => matchedSet.add(n));
+      matched.forEach(name => matchedSet.add(name));
       availableRegionNames.push(reg.name);
+
       regionGroups.push({
         name: reg.name,
         type: "url-test",
         url: "https://www.gstatic.com/generate_204",
         interval: platformOptions.testInterval,
-        tolerance: 50,
+        tolerance: 80,
+        timeout: 5000,
+        "max-failed-times": 3,
+        "expected-status": 204,
         lazy: true,
         proxies: matched,
         icon: reg.icon
@@ -132,18 +181,28 @@ function buildBaseConfig(config, platformOptions) {
     }
   }
 
+  // 未识别地区也使用测速组。
   const otherProxies = allProxyNames.filter(name => !matchedSet.has(name));
+
   if (otherProxies.length > 0) {
     availableRegionNames.push("🌐 其他地区");
+
     regionGroups.push({
       name: "🌐 其他地区",
-      type: "select",
+      type: "url-test",
+      url: "https://www.gstatic.com/generate_204",
+      interval: platformOptions.testInterval,
+      tolerance: 80,
+      timeout: 5000,
+      "max-failed-times": 3,
+      "expected-status": 204,
+      lazy: true,
       proxies: otherProxies,
       icon: qureBase + "Global.png"
     });
   }
 
-  // 精简核心策略组（含客户要求的 TikTok 与 Microsoft 分组，并补全彩色图标）
+  // 3. 核心策略组
   const mainSelectorOptions = [
     "♻️ 自动选择",
     "🎯 手动选择",
@@ -159,10 +218,12 @@ function buildBaseConfig(config, platformOptions) {
     "DIRECT"
   ];
 
+  // AI / TikTok 只展示非香港地区测速组 + 全量手动选择。
   const nonHkSelectorOptions = [
-    ...availableRegionNames.filter(n => !n.includes("香港")),
-    "🎯 手动选择",
-    "🚀 节点选择"
+    ...availableRegionNames.filter(
+      name => !name.includes("香港") && name !== "🌐 其他地区"
+    ),
+    "🎯 手动选择"
   ];
 
   const serviceGroups = [
@@ -177,7 +238,10 @@ function buildBaseConfig(config, platformOptions) {
       type: "url-test",
       url: "https://www.gstatic.com/generate_204",
       interval: platformOptions.testInterval,
-      tolerance: 50,
+      tolerance: 80,
+      timeout: 5000,
+      "max-failed-times": 3,
+      "expected-status": 204,
       lazy: true,
       proxies: allProxyNames,
       icon: qureBase + "Auto.png"
@@ -232,19 +296,19 @@ function buildBaseConfig(config, platformOptions) {
     }
   ];
 
-  config["proxy-groups"] = [
-    ...serviceGroups,
-    ...regionGroups
-  ];
+  config["proxy-groups"] = [...serviceGroups, ...regionGroups];
 
-  // 四段式零 DNS 泄露隔离
+  // 4. DNS 配置
   config["dns"] = {
     "enable": true,
-    "listen": "0.0.0.0:1053",
+    "listen": "127.0.0.1:1053",
+    "prefer-h3": false,
     "ipv6": false,
     "enhanced-mode": "fake-ip",
     "fake-ip-range": "198.18.0.1/16",
     "use-hosts": true,
+    "use-system-hosts": true,
+    "cache-algorithm": "arc",
     "respect-rules": true,
     "default-nameserver": [
       "223.5.5.5",
@@ -254,14 +318,19 @@ function buildBaseConfig(config, platformOptions) {
       "https://dns.alidns.com/dns-query",
       "https://doh.pub/dns-query"
     ],
-    "nameserver": [
+    "direct-nameserver": [
       "https://dns.alidns.com/dns-query",
       "https://doh.pub/dns-query"
     ],
+    "direct-nameserver-follow-policy": false,
+    "nameserver": [
+      "https://dns.google/dns-query#🚀 节点选择",
+      "https://cloudflare-dns.com/dns-query#🚀 节点选择"
+    ],
     "nameserver-policy": {
       "geosite:cn,private": [
-        "https://dns.alidns.com/dns-query",
-        "https://doh.pub/dns-query"
+        "https://dns.alidns.com/dns-query#DIRECT",
+        "https://doh.pub/dns-query#DIRECT"
       ],
       "geosite:geolocation-!cn": [
         "https://dns.google/dns-query#🚀 节点选择",
@@ -271,6 +340,8 @@ function buildBaseConfig(config, platformOptions) {
     "fake-ip-filter": [
       "*.lan",
       "*.local",
+      "+.localhost",
+      "+.home.arpa",
       "localhost.ptlogin2.qq.com",
       "+.srv.nintendo.net",
       "+.stun.playstation.net",
@@ -285,6 +356,7 @@ function buildBaseConfig(config, platformOptions) {
     ]
   };
 
+  // 5. TUN 配置
   config["tun"] = {
     "enable": true,
     "stack": platformOptions.tunStack,
@@ -294,12 +366,14 @@ function buildBaseConfig(config, platformOptions) {
     ...platformOptions.extraTunConfig
   };
 
+  // 6. Sniffer 配置
   config["sniffer"] = {
     "enable": true,
+    "parse-pure-ip": false,
     "force-dns-mapping": true,
-    "parse-pure-ip": true,
+    "override-destination": true,
     "sniff": {
-      "HTTP": { "ports": [80, "8080-8880"], "override-destination": true },
+      "HTTP": { "ports": [80, "8080-8880"] },
       "TLS": { "ports": [443, 8443] },
       "QUIC": { "ports": [443, 8443] }
     }

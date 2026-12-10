@@ -1,5 +1,8 @@
-// Version: 2026.12.09-iOS-v5
-// 适用客户端: iOS 版 Clash Mi (Mihomo / Clash Meta 内核，轻量防杀后台优化)
+
+ // Version: 2026.12.10-iOS-v5.1-Stable
+// 适用客户端: iOS Clash Mi（Mihomo / Clash Meta 内核）
+// 设计目标: iOS 轻量化、防后台清理；保留 Apple 推送与系统服务例外。
+// 注意: 本脚本会覆盖订阅中的 proxy-groups / rules / rule-providers / dns / tun / sniffer。
 
 function main(config) {
   return buildBaseConfig(config, {
@@ -16,49 +19,75 @@ function main(config) {
       "*.ts.net"
     ],
     extraTunConfig: {
+      // iOS 保留非严格路由，降低与系统网络、局域网及其他 VPN 配置冲突的概率。
       "strict-route": false
     },
     ruleProviders: {
       private: {
         type: "http",
         behavior: "domain",
+        format: "text",
         url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/private.txt",
-        path: "./ruleset/private.yaml",
+        path: "./ruleset/private.txt",
         interval: 86400
       },
       telegramcidr: {
         type: "http",
         behavior: "ipcidr",
+        format: "text",
         url: "https://ghfast.top/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/telegramcidr.txt",
-        path: "./ruleset/telegramcidr.yaml",
+        path: "./ruleset/telegramcidr.txt",
         interval: 86400
       }
     },
     rules: [
+      // 1. 本地及私有网络
       "RULE-SET,private,DIRECT",
       "GEOIP,PRIVATE,DIRECT,no-resolve",
+
+      // 2. Apple 推送与时间服务优先直连
       "DOMAIN-SUFFIX,push.apple.com,DIRECT",
       "DOMAIN,time.apple.com,DIRECT",
-      "AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP),(DST-PORT,443)),REJECT",
+
+      // 3. 常见广告域名
+      "DOMAIN,s.youtube.com,REJECT",
+      "DOMAIN,video-stats.l.google.com,REJECT",
       "DOMAIN-SUFFIX,doubleclick.net,REJECT",
       "DOMAIN-SUFFIX,googleadservices.com,REJECT",
       "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
+
+      // 4. Gemini 专属规则放在 Google 通用规则之前
+      "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,makersuite.google.com,🤖 AI 服务",
+      "DOMAIN-SUFFIX,ai.google.dev,🤖 AI 服务",
+      "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
+
+      // 5. AI 服务
       "GEOSITE,openai,🤖 AI 服务",
       "GEOSITE,anthropic,🤖 AI 服务",
-      "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
       "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
       "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
+
+      // 6. TikTok / 国外媒体
       "GEOSITE,tiktok,🎵 TikTok",
       "GEOSITE,youtube,🎬 国外媒体",
+      "DOMAIN-SUFFIX,googlevideo.com,🎬 国外媒体",
       "GEOSITE,netflix,🎬 国外媒体",
       "GEOSITE,spotify,🎬 国外媒体",
+
+      // 7. Google / GitHub / Telegram
       "GEOSITE,google,🔍 谷歌服务",
       "GEOSITE,github,🚀 节点选择",
       "GEOSITE,telegram,🚀 节点选择",
       "RULE-SET,telegramcidr,🚀 节点选择,no-resolve",
+
+      // 8. Apple / Microsoft / Steam
       "GEOSITE,apple,🍎 苹果服务",
       "GEOSITE,microsoft,🪟 微软服务",
       "GEOSITE,steam,DIRECT",
+
+      // 9. 国内直连与最终兜底
       "GEOSITE,cn,DIRECT",
       "GEOIP,CN,DIRECT,no-resolve",
       "MATCH,🐟 漏网之鱼"
@@ -66,10 +95,13 @@ function main(config) {
   });
 }
 
-// 1. 过滤机场公告与流量伪节点（保留 3x 高倍率真实节点）
+// ================================================================
+// 节点过滤与地区配置
+// ================================================================
+
+// 过滤机场公告与流量信息伪节点；不按倍率过滤真实节点。
 const invalidRegex = /(群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|到期|下次|重置|剩余流量|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|无法|说明|特别|教程|关注|更新|作者|加入|超时|失联|\b(USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Traffic)\b|\d{4}-\d{2}-\d{2})/i;
 
-// 2. 精确地区正则匹配与图标配置（去除易误伤单字，英文缩写严格加 \b 单词边界）
 const qureBase = "https://ghfast.top/https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/";
 const perfectIconBase = "https://ghfast.top/https://raw.githubusercontent.com/n0de-sudo/Perfect-Rules/main/Clash/icons/";
 
@@ -85,29 +117,41 @@ const regionConfig = [
 ];
 
 function buildBaseConfig(config, platformOptions) {
+  // 1. 节点预检查：过滤无效类型、空名称、公告节点，并去重。
   const rawProxies = Array.isArray(config.proxies) ? config.proxies : [];
-  const allProxyNames = rawProxies
-    .filter(p => p && p.name && !invalidRegex.test(p.name))
-    .map(p => p.name);
+  const allProxyNames = [...new Set(rawProxies
+    .filter(p => p && typeof p.name === "string")
+    .map(p => p.name.trim())
+    .filter(name =>
+      name &&
+      name !== "DIRECT" &&
+      name !== "REJECT" &&
+      !invalidRegex.test(name)
+    )
+  )];
 
+  // 无有效节点时不生成空策略组，保留原始订阅。
   if (allProxyNames.length === 0) return config;
 
+  // 2. 动态生成地区分组：只有存在真实节点的地区才创建。
   const matchedSet = new Set();
   const regionGroups = [];
   const availableRegionNames = [];
 
-  // 纯动态生成：仅当该地区真实节点数 > 0 时才创建分组，绝不生成空分组
   for (const reg of regionConfig) {
     const matched = allProxyNames.filter(name => reg.regex.test(name));
     if (matched.length > 0) {
-      matched.forEach(n => matchedSet.add(n));
+      matched.forEach(name => matchedSet.add(name));
       availableRegionNames.push(reg.name);
       regionGroups.push({
         name: reg.name,
         type: "url-test",
         url: "https://www.gstatic.com/generate_204",
         interval: platformOptions.testInterval,
-        tolerance: 50,
+        tolerance: 80,
+        timeout: 5000,
+        "max-failed-times": 3,
+        "expected-status": 204,
         lazy: true,
         proxies: matched,
         icon: reg.icon
@@ -115,18 +159,26 @@ function buildBaseConfig(config, platformOptions) {
     }
   }
 
+  // 未识别地区节点单独测速。
   const otherProxies = allProxyNames.filter(name => !matchedSet.has(name));
   if (otherProxies.length > 0) {
     availableRegionNames.push("🌐 其他地区");
     regionGroups.push({
       name: "🌐 其他地区",
-      type: "select",
+      type: "url-test",
+      url: "https://www.gstatic.com/generate_204",
+      interval: platformOptions.testInterval,
+      tolerance: 80,
+      timeout: 5000,
+      "max-failed-times": 3,
+      "expected-status": 204,
+      lazy: true,
       proxies: otherProxies,
       icon: qureBase + "Global.png"
     });
   }
 
-  // 精简核心策略组（含客户要求的 TikTok 与 Microsoft 分组，并补全彩色图标）
+  // 3. 核心策略组
   const mainSelectorOptions = [
     "♻️ 自动选择",
     "🎯 手动选择",
@@ -142,10 +194,12 @@ function buildBaseConfig(config, platformOptions) {
     "DIRECT"
   ];
 
+  // AI / TikTok：非香港地区组 + 手动选择，不放入“其他地区”和总节点组。
   const nonHkSelectorOptions = [
-    ...availableRegionNames.filter(n => !n.includes("香港")),
-    "🎯 手动选择",
-    "🚀 节点选择"
+    ...availableRegionNames.filter(
+      name => !name.includes("香港") && name !== "🌐 其他地区"
+    ),
+    "🎯 手动选择"
   ];
 
   const serviceGroups = [
@@ -160,7 +214,10 @@ function buildBaseConfig(config, platformOptions) {
       type: "url-test",
       url: "https://www.gstatic.com/generate_204",
       interval: platformOptions.testInterval,
-      tolerance: 50,
+      tolerance: 80,
+      timeout: 5000,
+      "max-failed-times": 3,
+      "expected-status": 204,
       lazy: true,
       proxies: allProxyNames,
       icon: qureBase + "Auto.png"
@@ -215,12 +272,9 @@ function buildBaseConfig(config, platformOptions) {
     }
   ];
 
-  config["proxy-groups"] = [
-    ...serviceGroups,
-    ...regionGroups
-  ];
+  config["proxy-groups"] = [...serviceGroups, ...regionGroups];
 
-  // 四段式零 DNS 泄露隔离
+  // 4. DNS：保留 iOS 原有本地监听方式，国内直连解析，境外经代理解析。
   config["dns"] = {
     "enable": true,
     "listen": "0.0.0.0:1053",
@@ -228,6 +282,7 @@ function buildBaseConfig(config, platformOptions) {
     "enhanced-mode": "fake-ip",
     "fake-ip-range": "198.18.0.1/16",
     "use-hosts": true,
+    "use-system-hosts": true,
     "respect-rules": true,
     "default-nameserver": [
       "223.5.5.5",
@@ -237,14 +292,19 @@ function buildBaseConfig(config, platformOptions) {
       "https://dns.alidns.com/dns-query",
       "https://doh.pub/dns-query"
     ],
-    "nameserver": [
+    "direct-nameserver": [
       "https://dns.alidns.com/dns-query",
       "https://doh.pub/dns-query"
     ],
+    "direct-nameserver-follow-policy": false,
+    "nameserver": [
+      "https://dns.google/dns-query#🚀 节点选择",
+      "https://cloudflare-dns.com/dns-query#🚀 节点选择"
+    ],
     "nameserver-policy": {
       "geosite:cn,private": [
-        "https://dns.alidns.com/dns-query",
-        "https://doh.pub/dns-query"
+        "https://dns.alidns.com/dns-query#DIRECT",
+        "https://doh.pub/dns-query#DIRECT"
       ],
       "geosite:geolocation-!cn": [
         "https://dns.google/dns-query#🚀 节点选择",
@@ -254,6 +314,8 @@ function buildBaseConfig(config, platformOptions) {
     "fake-ip-filter": [
       "*.lan",
       "*.local",
+      "+.localhost",
+      "+.home.arpa",
       "localhost.ptlogin2.qq.com",
       "+.srv.nintendo.net",
       "+.stun.playstation.net",
@@ -268,6 +330,7 @@ function buildBaseConfig(config, platformOptions) {
     ]
   };
 
+  // 5. TUN：保留 iOS 原版 mixed + strict-route false。
   config["tun"] = {
     "enable": true,
     "stack": platformOptions.tunStack,
@@ -277,12 +340,14 @@ function buildBaseConfig(config, platformOptions) {
     ...platformOptions.extraTunConfig
   };
 
+  // 6. Sniffer：统一覆盖目标地址配置，避免只对 HTTP 生效。
   config["sniffer"] = {
     "enable": true,
+    "parse-pure-ip": false,
     "force-dns-mapping": true,
-    "parse-pure-ip": true,
+    "override-destination": true,
     "sniff": {
-      "HTTP": { "ports": [80, "8080-8880"], "override-destination": true },
+      "HTTP": { "ports": [80, "8080-8880"] },
       "TLS": { "ports": [443, 8443] },
       "QUIC": { "ports": [443, 8443] }
     }
